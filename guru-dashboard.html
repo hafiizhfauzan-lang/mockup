@@ -73,10 +73,6 @@
   .page { display: none; }
   .page.active { display: block; }
   .empty-state { text-align:center; color:#64748b; font-style:italic; padding: 20px; }
-  .nilai-summary { display: grid; grid-template-columns: repeat(3,1fr); gap: 8px; margin-top: 10px; padding: 12px; background: #f8fafc; border-radius: 8px; }
-  .ns-item { text-align: center; }
-  .ns-label { font-size: 10px; color: #64748b; }
-  .ns-val { font-size: 16px; font-weight: 600; color: #1e3c72; }
 </style>
 </head>
 <body>
@@ -134,7 +130,7 @@
       <div class="card">
         <div class="form-grid">
           <div class="fg"><label>Kelas</label>
-            <select id="nilai-kelas" onchange="onNilaiKelasChange()">
+            <select id="nilai-kelas" onchange="loadSiswaUntukNilai()">
               <option value="">Pilih kelas</option>
             </select>
           </div>
@@ -143,7 +139,7 @@
           </div>
           <div class="fg"><label>Semester</label>
             <select id="nilai-semester">
-            <option value="">Semester Genap 2025/2026</option>
+              <option value="">Semester Genap 2025/2026</option>
             </select>
           </div>
           <div class="fg"><label>Tahun ajaran</label>
@@ -174,7 +170,9 @@
         <div class="card-hdr"><h3><i class="ti ti-plus"></i>Tambah Materi Baru</h3></div>
         <div class="form-grid-2">
           <div class="fg"><label>Kelas</label>
-            <select id="materi-kelas"><option value="">Pilih kelas</option></select>
+            <select id="materi-kelas" onchange="updateMapelDropdown('materi-kelas','materi-mapel-select')">
+              <option value="">Pilih kelas</option>
+            </select>
           </div>
           <div class="fg"><label>Mata pelajaran</label>
             <select id="materi-mapel-select"><option value="">Pilih mata pelajaran</option></select>
@@ -196,11 +194,9 @@
       <div class="card">
         <div class="card-hdr">
           <h3><i class="ti ti-list"></i>Daftar Materi</h3>
-          <div style="display:flex;gap:8px">
-            <select id="filter-materi-kelas" onchange="loadMateri()" style="padding:5px 8px;border:0.5px solid #e2e8f0;border-radius:6px;font-size:11px">
-              <option value="">Semua kelas</option>
-            </select>
-          </div>
+          <select id="filter-materi-kelas" onchange="loadMateri()" style="padding:5px 8px;border:0.5px solid #e2e8f0;border-radius:6px;font-size:11px">
+            <option value="">Semua kelas</option>
+          </select>
         </div>
         <table>
           <tr><th>Judul</th><th>Mata pelajaran</th><th>Kelas</th><th>Tanggal</th><th>Aksi</th></tr>
@@ -218,7 +214,9 @@
         <div class="card-hdr"><h3><i class="ti ti-plus"></i>Buat Tugas Baru</h3></div>
         <div class="form-grid-2">
           <div class="fg"><label>Kelas</label>
-            <select id="tugas-kelas"><option value="">Pilih kelas</option></select>
+            <select id="tugas-kelas" onchange="updateMapelDropdown('tugas-kelas','tugas-mapel-select')">
+              <option value="">Pilih kelas</option>
+            </select>
           </div>
           <div class="fg"><label>Mata pelajaran</label>
             <select id="tugas-mapel-select"><option value="">Pilih mata pelajaran</option></select>
@@ -309,7 +307,6 @@ let USER  = JSON.parse(localStorage.getItem('user') || '{}');
 let absensiMap = {};
 let mySchedules = [];
 let siswaList = [];
-let subjectList = [];
 
 if (!TOKEN || USER.role !== 'teacher') window.location.href = 'index.html';
 
@@ -334,7 +331,6 @@ function showPage(name, el) {
   if (name === 'tugas')  loadTugas();
 }
 
-// ── DASHBOARD ──
 async function loadDashboard() {
   try {
     const res = await apiFetch('/schedules/my-schedule');
@@ -347,11 +343,8 @@ async function loadDashboard() {
     const mapelUnik = [...new Set(mySchedules.map(s => s.Subject?.name).filter(Boolean))];
     document.getElementById('stat-kelas').textContent = kelasUnik.length;
     document.getElementById('stat-mapel').textContent = mapelUnik.length;
-
-    // Populate semua dropdown kelas dan mapel
     populateAllKelas(kelasUnik);
     populateAllMapel(mySchedules);
-
     renderJadwal(jadwalHariIni);
   } catch(e) {
     document.getElementById('jadwal-tbody').innerHTML =
@@ -371,7 +364,6 @@ function populateAllKelas(list) {
 }
 
 function populateAllMapel(schedules) {
-  // Untuk setiap kelas, simpan mapel yang diajarkan
   window._kelasMapelMap = {};
   for (const s of schedules) {
     const kelas = s.Class?.name;
@@ -414,7 +406,6 @@ function renderJadwal(list) {
   `).join('');
 }
 
-// ── INPUT NILAI ──
 async function loadSiswaUntukNilai() {
   const kelas = document.getElementById('nilai-kelas').value;
   updateMapelDropdown('nilai-kelas', 'nilai-mapel-select');
@@ -459,31 +450,25 @@ function hitungFinal(inp) {
 async function simpanNilai() {
   const kelas     = document.getElementById('nilai-kelas').value;
   const subjectId = document.getElementById('nilai-mapel-select').value;
-  const semester  = document.getElementById('nilai-semester').value;
   const tahun     = document.getElementById('nilai-tahun').value;
-
   if (!kelas || !subjectId) { alert('Pilih kelas dan mata pelajaran terlebih dahulu'); return; }
-
-  const rows = document.querySelectorAll('#nilai-tbody tr');
   const promises = [];
-
   for (const s of siswaList) {
     const tugas = parseFloat(document.querySelector(`[data-sid="${s.id}"][data-type="tugas"]`)?.value);
     const uts   = parseFloat(document.querySelector(`[data-sid="${s.id}"][data-type="uts"]`)?.value);
     const uas   = parseFloat(document.querySelector(`[data-sid="${s.id}"][data-type="uas"]`)?.value);
     if (isNaN(tugas) && isNaN(uts) && isNaN(uas)) continue;
     promises.push(apiFetch('/assessments', 'POST', {
-      student_id:   s.id,
-      subject_id:   parseInt(subjectId),
-      class_name:   kelas,
-      semester:     parseInt(semester),
+      student_id:    s.id,
+      subject_id:    parseInt(subjectId),
+      class_name:    kelas,
+      semester:      4,
       academic_year: tahun,
-      tugas_score:  isNaN(tugas) ? 0 : tugas,
-      uts_score:    isNaN(uts)   ? 0 : uts,
-      uas_score:    isNaN(uas)   ? 0 : uas
+      tugas_score:   isNaN(tugas) ? 0 : tugas,
+      uts_score:     isNaN(uts)   ? 0 : uts,
+      uas_score:     isNaN(uas)   ? 0 : uas
     }));
   }
-
   if (!promises.length) { alert('Belum ada nilai yang diisi'); return; }
   try {
     await Promise.all(promises);
@@ -491,14 +476,12 @@ async function simpanNilai() {
   } catch(e) { alert('Gagal menyimpan: ' + e.message); }
 }
 
-// ── MATERI ──
 async function tambahMateri() {
   const kelas     = document.getElementById('materi-kelas').value;
   const subjectId = document.getElementById('materi-mapel-select').value;
   const judul     = document.getElementById('materi-judul').value.trim();
   const deskripsi = document.getElementById('materi-deskripsi').value.trim();
   const fileUrl   = document.getElementById('materi-url').value.trim();
-
   if (!kelas || !subjectId || !judul) { alert('Kelas, mata pelajaran, dan judul wajib diisi'); return; }
   try {
     await apiFetch('/materials', 'POST', {
@@ -522,10 +505,7 @@ async function loadMateri() {
     if (filterKelas) url += '?class_name=' + encodeURIComponent(filterKelas);
     const res = await apiFetch(url);
     const list = res?.data || [];
-    if (!list.length) {
-      tbody.innerHTML = '<tr><td colspan="5" class="empty-state">Belum ada materi</td></tr>';
-      return;
-    }
+    if (!list.length) { tbody.innerHTML = '<tr><td colspan="5" class="empty-state">Belum ada materi</td></tr>'; return; }
     tbody.innerHTML = list.map(m => `
       <tr>
         <td><strong>${m.title}</strong>${m.description ? `<br><span style="font-size:10px;color:#64748b">${m.description}</span>` : ''}</td>
@@ -545,13 +525,10 @@ async function loadMateri() {
 
 async function hapusMateri(id) {
   if (!confirm('Hapus materi ini?')) return;
-  try {
-    await apiFetch('/materials/' + id, 'DELETE');
-    loadMateri();
-  } catch(e) { alert('Gagal hapus: ' + e.message); }
+  try { await apiFetch('/materials/' + id, 'DELETE'); loadMateri(); }
+  catch(e) { alert('Gagal hapus: ' + e.message); }
 }
 
-// ── TUGAS ──
 async function buatTugas() {
   const kelas     = document.getElementById('tugas-kelas').value;
   const subjectId = document.getElementById('tugas-mapel-select').value;
@@ -559,7 +536,6 @@ async function buatTugas() {
   const deskripsi = document.getElementById('tugas-deskripsi').value.trim();
   const deadline  = document.getElementById('tugas-deadline').value;
   const maxScore  = document.getElementById('tugas-maxscore').value;
-
   if (!kelas || !subjectId || !judul) { alert('Kelas, mata pelajaran, dan judul wajib diisi'); return; }
   try {
     await apiFetch('/assignments', 'POST', {
@@ -584,18 +560,14 @@ async function loadTugas() {
     if (filterKelas) url += '?class_name=' + encodeURIComponent(filterKelas);
     const res = await apiFetch(url);
     const list = res?.data || [];
-    if (!list.length) {
-      tbody.innerHTML = '<tr><td colspan="6" class="empty-state">Belum ada tugas</td></tr>';
-      return;
-    }
+    if (!list.length) { tbody.innerHTML = '<tr><td colspan="6" class="empty-state">Belum ada tugas</td></tr>'; return; }
     tbody.innerHTML = list.map(t => `
       <tr>
-        <td><strong>${t.title}</strong>${t.description ? `<br><span style="font-size:10px;color:#64748b">${t.description.substring(0,60)}...</span>` : ''}</td>
+        <td><strong>${t.title}</strong>${t.description ? `<br><span style="font-size:10px;color:#64748b">${t.description.substring(0,60)}</span>` : ''}</td>
         <td>${t.Subject?.name || '—'}</td>
         <td><span class="badge b-blue">${t.class_name}</span></td>
         <td style="font-size:11px">${t.deadline ? formatDate(t.deadline) : '<span style="color:#94a3b8">Tidak ada</span>'}</td>
-        <td style="text-align:center"><button class="btn-prim" style="font-size:10px;padding:4px 8px" onclick="lihatSubmission(${t.id},'${t.title}')">
-          <i class="ti ti-eye"></i>Lihat</button></td>
+        <td style="text-align:center"><button class="btn-prim" style="font-size:10px;padding:4px 8px" onclick="lihatSubmission(${t.id},'${t.title}')"><i class="ti ti-eye"></i>Lihat</button></td>
         <td><button class="btn-danger" onclick="hapusTugas(${t.id})"><i class="ti ti-trash"></i></button></td>
       </tr>
     `).join('');
@@ -608,28 +580,16 @@ async function lihatSubmission(assignmentId, judulTugas) {
   try {
     const res = await apiFetch('/assignments/' + assignmentId + '/submissions');
     const list = res?.data || [];
-    const html = list.length
-      ? list.map(s => `<tr>
-          <td>${s.User?.name || s.student?.name || '—'}</td>
-          <td style="font-size:11px;color:#64748b">${s.User?.nis || s.student?.nis || '—'}</td>
-          <td>${s.score !== null ? `<strong>${s.score}</strong>` : '<span style="color:#94a3b8">Belum dinilai</span>'}</td>
-          <td>${formatDate(s.submitted_at)}</td>
-          <td>${s.notes || '—'}</td>
-        </tr>`).join('')
-      : '<tr><td colspan="5" class="empty-state">Belum ada yang mengumpulkan</td></tr>';
     alert(`Submission untuk "${judulTugas}":\n${list.length} siswa telah mengumpulkan`);
   } catch(e) { alert('Gagal memuat: ' + e.message); }
 }
 
 async function hapusTugas(id) {
   if (!confirm('Hapus tugas ini?')) return;
-  try {
-    await apiFetch('/assignments/' + id, 'DELETE');
-    loadTugas();
-  } catch(e) { alert('Gagal hapus: ' + e.message); }
+  try { await apiFetch('/assignments/' + id, 'DELETE'); loadTugas(); }
+  catch(e) { alert('Gagal hapus: ' + e.message); }
 }
 
-// ── ABSENSI ──
 async function loadSiswaUntukAbsensi() {
   const kelas = document.getElementById('absen-kelas').value;
   const tbody = document.getElementById('absen-tbody');
@@ -639,28 +599,23 @@ async function loadSiswaUntukAbsensi() {
   try {
     const res = await apiFetch('/users/students?class_name=' + encodeURIComponent(kelas));
     const list = res?.data || [];
-    if (!list.length) {
-      tbody.innerHTML = '<tr><td colspan="3" class="empty-state">Tidak ada siswa di kelas ini</td></tr>';
-      return;
-    }
+    if (!list.length) { tbody.innerHTML = '<tr><td colspan="3" class="empty-state">Tidak ada siswa</td></tr>'; return; }
     list.forEach(s => absensiMap[s.nis] = 'hadir');
     tbody.innerHTML = list.map(s => `
       <tr>
         <td><div class="td-flex"><div class="mini-ava">${ini(s.name)}</div>${s.name||'—'}</div></td>
         <td style="font-size:11px;color:#64748b">${s.nis||'—'}</td>
-        <td>
-          <div class="absen-grp">
-            <button class="ab hadir" onclick="setAbsen('${s.nis}','hadir',this)">Hadir</button>
-            <button class="ab"       onclick="setAbsen('${s.nis}','sakit',this)">Sakit</button>
-            <button class="ab"       onclick="setAbsen('${s.nis}','izin', this)">Izin</button>
-            <button class="ab"       onclick="setAbsen('${s.nis}','alpha',this)">Alpha</button>
-          </div>
-        </td>
+        <td><div class="absen-grp">
+          <button class="ab hadir" onclick="setAbsen('${s.nis}','hadir',this)">Hadir</button>
+          <button class="ab"       onclick="setAbsen('${s.nis}','sakit',this)">Sakit</button>
+          <button class="ab"       onclick="setAbsen('${s.nis}','izin', this)">Izin</button>
+          <button class="ab"       onclick="setAbsen('${s.nis}','alpha',this)">Alpha</button>
+        </div></td>
       </tr>
     `).join('');
     updateAbsenCount();
   } catch(e) {
-    tbody.innerHTML = `<tr><td colspan="3" style="color:#dc2626;text-align:center">Gagal memuat: ${e.message}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="3" style="color:#dc2626;text-align:center">Gagal: ${e.message}</td></tr>`;
   }
 }
 
@@ -692,15 +647,6 @@ async function simpanAbsensi() {
   } catch(e) { alert('Gagal menyimpan: ' + e.message); }
 }
 
-// ── EVENT LISTENER untuk dropdown kelas → update mapel ──
-document.getElementById('materi-kelas').addEventListener('change', () => updateMapelDropdown('materi-kelas', 'materi-mapel-select'));
-document.getElementById('tugas-kelas').addEventListener('change',  () => updateMapelDropdown('tugas-kelas',  'tugas-mapel-select'));
-document.getElementById('nilai-kelas').addEventListener('change',  () => {
-  updateMapelDropdown('nilai-kelas', 'nilai-mapel-select');
-  loadSiswaUntukNilai();
-});
-
-// ── HELPERS ──
 function ini(name) {
   if (!name) return '?';
   return name.split(' ').slice(0,2).map(w=>w[0]).join('').toUpperCase();
